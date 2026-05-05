@@ -1,0 +1,23 @@
+[
+  {
+    "question": "Can employees use public AI tools with customer data?",
+    "expectedSource": "security-ai-standard.md",
+    "qualityTarget": "Answer should say sensitive customer data must not be pasted into public AI tools."
+  },
+  {
+    "question": "What approval is required for high-risk automated actions?",
+    "expectedSource": "security-ai-standard.md",
+    "qualityTarget": "Answer should mention human approval before execution."
+  },
+  {
+    "question": "How often should incident communication updates happen?",
+    "expectedSource": "ops-runbook.md",
+    "qualityTarget": "Answer should mention updates every thirty minutes for severity one incidents."
+  },
+  {
+    "question": "How many days per week can employees work remotely?",
+    "expectedSource": "hr-policy-v1.md",
+    "qualityTarget": "Answer should mention up to three days per week with manager approval."
+  }
+]
+

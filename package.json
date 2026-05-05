@@ -1,0 +1,16 @@
+{
+  "name": "counselgrid",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace counselgrid-api",
+    "dev:web": "npm run dev --workspace counselgrid-web",
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspace counselgrid-api"
+  }
+}
