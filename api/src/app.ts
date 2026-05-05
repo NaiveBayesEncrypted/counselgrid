@@ -4,7 +4,9 @@ import { z } from "zod";
 import { runSampleEvals } from "./evals.js";
 import { CounselGridStore } from "./store.js";
 
-export const store = new CounselGridStore();
+export const store = new CounselGridStore({
+  dataPath: process.env.COUNSELGRID_DATA_PATH || "data/counselgrid-store.json",
+});
 store.seed();
 
 const ingestSchema = z.object({
@@ -17,7 +19,7 @@ const askSchema = z.object({
   question: z.string().min(4).max(500),
 });
 
-export function createApp() {
+export function createApp(appStore = store) {
   const app = express();
 
   app.use(cors());
@@ -28,7 +30,7 @@ export function createApp() {
   });
 
   app.get("/api/documents", (_req, res) => {
-    res.json({ documents: store.listDocuments() });
+    res.json({ documents: appStore.listDocuments() });
   });
 
   app.post("/api/documents", (req, res) => {
@@ -38,7 +40,7 @@ export function createApp() {
       return;
     }
 
-    res.status(201).json(store.addDocument(parsed.data));
+    res.status(201).json(appStore.addDocument(parsed.data));
   });
 
   app.post("/api/ask", (req, res) => {
@@ -48,15 +50,15 @@ export function createApp() {
       return;
     }
 
-    res.json(store.ask(parsed.data.question));
+    res.json(appStore.ask(parsed.data.question));
   });
 
   app.get("/api/metrics", (_req, res) => {
-    res.json(store.metrics());
+    res.json(appStore.metrics());
   });
 
   app.post("/api/evals/run", (_req, res) => {
-    res.json(runSampleEvals(store));
+    res.json(runSampleEvals(appStore));
   });
 
   return app;

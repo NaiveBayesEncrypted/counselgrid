@@ -2,6 +2,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { chunkDocument, rankChunks } from "../src/retrieval.js";
+import { CounselGridStore } from "../src/store.js";
 
 describe("retrieval", () => {
   it("chunks documents and ranks matching policy text", () => {
@@ -23,19 +24,22 @@ describe("retrieval", () => {
 
 describe("api", () => {
   it("answers with citations from seeded documents", async () => {
-    const app = createApp();
+    const testStore = new CounselGridStore();
+    testStore.seed();
+    const app = createApp(testStore);
     const response = await request(app)
       .post("/api/ask")
       .send({ question: "What approval is needed for high-risk automated actions?" })
       .expect(200);
 
     expect(response.body.answer).toContain("AI Usage");
+    expect(response.body.provider).toBe("local-grounded");
     expect(response.body.citations.length).toBeGreaterThan(0);
     expect(response.body.metrics.retrievedChunks).toBeGreaterThan(0);
   });
 
   it("ingests a new document", async () => {
-    const app = createApp();
+    const app = createApp(new CounselGridStore());
     const response = await request(app)
       .post("/api/documents")
       .send({
@@ -50,7 +54,9 @@ describe("api", () => {
   });
 
   it("runs the seeded evaluation suite", async () => {
-    const app = createApp();
+    const testStore = new CounselGridStore();
+    testStore.seed();
+    const app = createApp(testStore);
     const response = await request(app).post("/api/evals/run").send({}).expect(200);
 
     expect(response.body.total).toBeGreaterThan(0);

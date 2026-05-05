@@ -1,11 +1,24 @@
 import { nanoid } from "nanoid";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import type { Answer, ChunkRecord, DocumentRecord, QueryLog } from "./types.js";
 import { buildAnswer, chunkDocument, makeQueryLog, rankChunks } from "./retrieval.js";
+
+type StoreSnapshot = {
+  documents: DocumentRecord[];
+  queryLogs: QueryLog[];
+};
 
 export class CounselGridStore {
   private documents = new Map<string, DocumentRecord>();
   private chunks: ChunkRecord[] = [];
   private queryLogs: QueryLog[] = [];
+  private dataPath?: string;
+
+  constructor(options: { dataPath?: string } = {}) {
+    this.dataPath = options.dataPath ? resolve(options.dataPath) : undefined;
+    this.load();
+  }
 
   addDocument(input: { title: string; source?: string; text: string }) {
     const document: DocumentRecord = {
@@ -19,6 +32,7 @@ export class CounselGridStore {
     const chunks = chunkDocument(document);
     this.documents.set(document.id, document);
     this.chunks.push(...chunks);
+    this.save();
 
     return {
       document,
@@ -43,6 +57,7 @@ export class CounselGridStore {
     const answer = buildAnswer(question, citations, startedAt);
     this.queryLogs.unshift(makeQueryLog(question, answer));
     this.queryLogs = this.queryLogs.slice(0, 50);
+    this.save();
     return answer;
   }
 
@@ -97,5 +112,28 @@ export class CounselGridStore {
         "Severity one incidents require immediate acknowledgement, customer impact assessment, timeline creation, and communication updates every thirty minutes. Remediation steps that change production state must be approved by the incident commander and recorded in the postmortem.",
     });
   }
-}
 
+  private load() {
+    if (!this.dataPath || !existsSync(this.dataPath)) {
+      return;
+    }
+
+    const snapshot = JSON.parse(readFileSync(this.dataPath, "utf-8")) as StoreSnapshot;
+    this.documents = new Map(snapshot.documents.map((document) => [document.id, document]));
+    this.chunks = snapshot.documents.flatMap((document) => chunkDocument(document));
+    this.queryLogs = snapshot.queryLogs ?? [];
+  }
+
+  private save() {
+    if (!this.dataPath) {
+      return;
+    }
+
+    mkdirSync(dirname(this.dataPath), { recursive: true });
+    const snapshot: StoreSnapshot = {
+      documents: [...this.documents.values()],
+      queryLogs: this.queryLogs,
+    };
+    writeFileSync(this.dataPath, JSON.stringify(snapshot, null, 2));
+  }
+}

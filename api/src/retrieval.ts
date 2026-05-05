@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import type { Answer, ChunkRecord, Citation, DocumentRecord, QueryLog } from "./types.js";
+import { generateGroundedAnswer, providerName } from "./llm.js";
 
 const STOPWORDS = new Set([
   "a",
@@ -47,6 +48,7 @@ export function chunkDocument(document: DocumentRecord, maxWords = 105): ChunkRe
   for (let start = 0, index = 0; start < words.length; start += maxWords, index += 1) {
     const text = words.slice(start, start + maxWords).join(" ");
     const terms = new Set(tokenize(`${document.title} ${text}`));
+    const vector = vectorize([...terms]);
     chunks.push({
       id: nanoid(),
       documentId: document.id,
@@ -55,6 +57,7 @@ export function chunkDocument(document: DocumentRecord, maxWords = 105): ChunkRe
       index,
       text,
       terms,
+      vector,
     });
   }
 
@@ -66,15 +69,17 @@ export function rankChunks(question: string, chunks: ChunkRecord[], limit = 4): 
   if (queryTerms.length === 0) {
     return [];
   }
+  const queryVector = vectorize(queryTerms);
 
   return chunks
     .map((chunk) => {
       const overlap = queryTerms.filter((term) => chunk.terms.has(term)).length;
       const density = overlap / Math.max(queryTerms.length, 1);
+      const vectorScore = cosine(queryVector, chunk.vector);
       const titleBoost = queryTerms.some((term) => chunk.documentTitle.toLowerCase().includes(term))
         ? 0.15
         : 0;
-      const score = Number((density + titleBoost).toFixed(3));
+      const score = Number((density * 0.55 + vectorScore * 0.35 + titleBoost).toFixed(3));
 
       return {
         chunkId: chunk.id,
@@ -100,8 +105,8 @@ export function buildAnswer(question: string, citations: Citation[], startedAt: 
 
   if (citations.length === 0) {
     return {
-      answer:
-        "I could not find enough grounded evidence in the indexed documents to answer that confidently.",
+      answer: generateGroundedAnswer(question, citations),
+      provider: providerName(),
       citations: [],
       confidence: 0,
       metrics: {
@@ -113,12 +118,11 @@ export function buildAnswer(question: string, citations: Citation[], startedAt: 
     };
   }
 
-  const top = citations[0];
-  const supportingTitles = [...new Set(citations.map((citation) => citation.documentTitle))].join(", ");
   const confidence = Math.min(0.95, Number((0.45 + citations[0].score * 0.45 + citations.length * 0.05).toFixed(2)));
 
   return {
-    answer: `Based on ${supportingTitles}, the strongest grounded answer is: ${top.excerpt}`,
+    answer: generateGroundedAnswer(question, citations),
+    provider: providerName(),
     citations,
     confidence,
     metrics: {
@@ -128,6 +132,34 @@ export function buildAnswer(question: string, citations: Citation[], startedAt: 
       estimatedCostUsd,
     },
   };
+}
+
+export function vectorize(terms: string[], dimensions = 32): number[] {
+  const vector = Array.from({ length: dimensions }, () => 0);
+  for (const term of terms) {
+    const index = Math.abs(hashTerm(term)) % dimensions;
+    vector[index] += 1;
+  }
+  const magnitude = Math.sqrt(vector.reduce((sum, value) => sum + value ** 2, 0)) || 1;
+  return vector.map((value) => Number((value / magnitude).toFixed(5)));
+}
+
+function cosine(left: number[], right: number[]) {
+  const length = Math.min(left.length, right.length);
+  let dot = 0;
+  for (let index = 0; index < length; index += 1) {
+    dot += left[index] * right[index];
+  }
+  return Number(dot.toFixed(3));
+}
+
+function hashTerm(term: string) {
+  let hash = 0;
+  for (let index = 0; index < term.length; index += 1) {
+    hash = (hash << 5) - hash + term.charCodeAt(index);
+    hash |= 0;
+  }
+  return hash;
 }
 
 export function makeQueryLog(question: string, answer: Answer): QueryLog {
@@ -155,4 +187,3 @@ function excerptFor(question: string, text: string): string {
 
   return (best?.sentence || text).slice(0, 420);
 }
-

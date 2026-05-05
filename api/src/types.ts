@@ -14,6 +14,7 @@ export type ChunkRecord = {
   index: number;
   text: string;
   terms: Set<string>;
+  vector: number[];
 };
 
 export type Citation = {
@@ -27,6 +28,7 @@ export type Citation = {
 
 export type Answer = {
   answer: string;
+  provider: string;
   citations: Citation[];
   confidence: number;
   metrics: {
@@ -47,4 +49,3 @@ export type QueryLog = {
   estimatedTokens: number;
   estimatedCostUsd: number;
 };
-
